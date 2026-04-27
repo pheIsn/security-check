@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>anonymous terminal</title>
+
+<style>
+body {
+    margin:0;
+    background:black;
+    color:#00ff41;
+    font-family: monospace;
+}
+
+#terminal {
+    padding:20px;
+    height:100vh;
+    overflow-y:auto;
+}
+
+.line { white-space:pre-wrap; }
+
+.input-line { display:flex; }
+
+input {
+    background:black;
+    border:none;
+    color:#00ff41;
+    font-family: monospace;
+    outline:none;
+    flex:1;
+}
+
+/* курсор */
+.cursor::after {
+    content:"_";
+    animation:blink 1s infinite;
+}
+@keyframes blink {
+    50% {opacity:0;}
+}
+
+/* overlay */
+#overlay {
+    position:fixed;
+    width:100%;
+    height:100%;
+    display:none;
+    justify-content:center;
+    align-items:center;
+    font-size:40px;
+}
+
+.granted { color:#00ff41; }
+.denied { color:red; }
+</style>
+</head>
+
+<body>
+
+<div id="terminal"></div>
+<div id="overlay"></div>
+
+<script>
+const term = document.getElementById("terminal");
+
+/* звук */
+function keySound(){
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    osc.type = "square";
+    osc.frequency.value = 700;
+    osc.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.015);
+}
+
+/* печать */
+async function type(text){
+    const line = document.createElement("div");
+    line.className="line";
+    term.appendChild(line);
+
+    for(let c of text){
+        line.textContent += c;
+        keySound();
+        await new Promise(r=>setTimeout(r,15));
+    }
+
+    term.scrollTop = term.scrollHeight;
+}
+
+/* ASCII */
+async function showAscii(){
+await type(`
+██╗    ██╗███████╗     █████╗ ███╗   ██╗ ██████╗ ███╗   ██╗
+██║    ██║██╔════╝    ██╔══██╗████╗  ██║██╔═══██╗████╗  ██║
+██║ █╗ ██║█████╗      ███████║██╔██╗ ██║██║   ██║██╔██╗ ██║
+██║███╗██║██╔══╝      ██╔══██║██║╚██╗██║██║   ██║██║╚██╗██║
+╚███╔███╔╝███████╗    ██║  ██║██║ ╚████║╚██████╔╝██║ ╚████║
+ ╚══╝╚══╝ ╚══════╝    ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═══╝
+
+WE ARE ANONYMOUS
+EXPECT US
+`);
+}
+
+/* fake IP */
+function fakeIP(){
+    return Array.from({length:4},()=>Math.floor(Math.random()*255)).join(".");
+}
+
+/* безопасные данные */
+async function getData(){
+    let battery = "unknown";
+
+    if(navigator.getBattery){
+        try{
+            const b = await navigator.getBattery();
+            battery = Math.round(b.level*100) + "%";
+        }catch{}
+    }
+
+    return {
+        ip: fakeIP(),
+        platform: navigator.platform,
+        cores: navigator.hardwareConcurrency,
+        language: navigator.language,
+        screen: screen.width+"x"+screen.height,
+        battery: battery
+    };
+}
+
+/* overlay */
+function showOverlay(ok){
+    const ov=document.getElementById("overlay");
+    ov.style.display="flex";
+    ov.className = ok ? "granted" : "denied";
+    ov.textContent = ok ? "ACCESS GRANTED" : "ACCESS DENIED";
+    setTimeout(()=>ov.style.display="none",1500);
+}
+
+/* команды */
+async function runCommand(cmd){
+    cmd = cmd.toLowerCase();
+
+    if(cmd==="help"){
+        await type("commands:");
+        await type("help - list");
+        await type("scan - system scan");
+        await type("whoami - info");
+    }
+
+    else if(cmd==="whoami"){
+        await type(navigator.userAgent);
+    }
+
+    else if(cmd==="scan"){
+        await type("initializing scan...");
+        await type("collecting packets...");
+        await type("decrypting...");
+
+        const data = await getData();
+
+        for(const k in data){
+            await type(k + " : " + data[k]);
+        }
+
+        await type("\nleak complete.");
+        showOverlay(true);
+    }
+
+    else{
+        await type("unknown command");
+        showOverlay(false);
+    }
+}
+
+/* ввод */
+function newInput(){
+    const div=document.createElement("div");
+    div.className="input-line";
+
+    const span=document.createElement("span");
+    span.textContent="> ";
+
+    const input=document.createElement("input");
+
+    div.appendChild(span);
+    div.appendChild(input);
+    term.appendChild(div);
+
+    input.focus();
+
+    input.addEventListener("keydown", async e=>{
+        if(e.key==="Enter"){
+            const val=input.value;
+            input.disabled=true;
+            await runCommand(val);
+            newInput();
+        }
+    });
+}
+
+/* старт */
+async function start(){
+    await showAscii();
+    await type("type 'help' to start\n");
+    newInput();
+}
+
+start();
+</script>
+
+</body>
+</html>
